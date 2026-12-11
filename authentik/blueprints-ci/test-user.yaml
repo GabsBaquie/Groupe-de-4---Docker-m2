@@ -2,9 +2,20 @@ version: 1
 metadata:
   name: Rallly CI test user
 entries:
-  # rallly-users (créé par authentik/blueprints/rallly.yaml) est le seul
-  # groupe autorisé à accéder à l'application Rallly (policy binding) :
-  # sans cette appartenance, l'autorisation OIDC des comptes de test échoue.
+  # rallly-users est le seul groupe autorisé à accéder à l'application
+  # Rallly (policy binding dans authentik/blueprints/rallly.yaml) : sans
+  # cette appartenance, l'autorisation OIDC des comptes de test échoue.
+  #
+  # Ce fichier redéfinit le groupe (mêmes identifiers que dans rallly.yaml)
+  # au lieu d'y référer par !Find : les deux blueprints s'appliquent
+  # indépendamment, sans ordre garanti, et sur une base fraîche (CI) un
+  # !Find vers un groupe pas encore créé par l'autre fichier échoue
+  # silencieusement (constaté en CI). Mêmes identifiers => fusion
+  # idempotente sur le même groupe, pas de doublon.
+  - model: authentik_core.group
+    id: ci-rallly-users-group
+    identifiers:
+      name: rallly-users
   - model: authentik_core.user
     identifiers:
       username: alice
@@ -13,7 +24,7 @@ entries:
       email: alice@example.com
       password: alice-ci-password
       ak_groups:
-        - !Find [authentik_core.group, [name, rallly-users]]
+        - !KeyOf ci-rallly-users-group
   - model: authentik_core.user
     identifiers:
       username: bob
@@ -22,4 +33,4 @@ entries:
       email: bob@example.com
       password: bob-ci-password
       ak_groups:
-        - !Find [authentik_core.group, [name, rallly-users]]
+        - !KeyOf ci-rallly-users-group
