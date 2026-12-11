@@ -21,8 +21,180 @@ entries:
         - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
         - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
   - model: authentik_core.application
+    id: rallly-application
     identifiers:
       slug: rallly
     attrs:
       name: Rallly
       provider: !KeyOf rallly-provider
+
+  # Deux groupes aux droits distincts : rallly-users a accès à l'application,
+  # rallly-externes sert de groupe témoin "refusé" pour la démo des policies.
+  #
+  # pk fixe (et non juste name) : ce groupe est aussi recréé par
+  # authentik/blueprints-ci/test-user.yaml, un fichier appliqué indépendamment
+  # (pas d'ordre garanti entre blueprints). Avec seulement name+parent comme
+  # identifiants, deux imports concurrents sur une base fraîche peuvent
+  # chacun insérer leur propre ligne : parent_id est NULL des deux côtés, et
+  # Postgres traite NULL comme distinct de NULL dans une contrainte unique,
+  # donc la UNIQUE(name, parent_id) ne bloque pas le doublon. Un pk explicite
+  # est une vraie clé primaire (jamais NULL) : la deuxième transaction qui
+  # tente de créer la même ligne lève une IntegrityError, que get_or_create
+  # rattrape pour se rabattre sur l'existante - donc une seule ligne, dans
+  # les deux fichiers.
+  - model: authentik_core.group
+    id: rallly-users-group
+    identifiers:
+      pk: dec66e7e-729b-4f38-a318-463a74223f15
+      name: rallly-users
+  - model: authentik_core.group
+    id: rallly-externes-group
+    identifiers:
+      pk: 410a9043-1b04-42c7-9cf9-f823ee2fa490
+      name: rallly-externes
+
+  # Policy binding : seuls les membres de rallly-users passent. Un utilisateur
+  # hors de ce groupe (ex. rallly-externes) est refusé par Authentik avant
+  # même d'atteindre Rallly.
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf rallly-application
+      order: 0
+    attrs:
+      group: !KeyOf rallly-users-group
+
+  # Flow d'inscription verrouillé par invitation : sans token valide
+  # (?itoken=...), l'inscription est bloquée par l'invitation stage.
+  # L'invitation elle-même (lien à usage unique) se crée à la main dans
+  # l'UI Authentik, Directory > Invitations (modèle non blueprintable sur
+  # cette version d'authentik) : voir le README pour la démo.
+  - model: authentik_flows.flow
+    id: rallly-invitation-flow
+    identifiers:
+      slug: rallly-invitation
+    attrs:
+      name: Rallly - invitation externe
+      title: Rejoindre Rallly
+      designation: enrollment
+      authentication: require_unauthenticated
+
+  - model: authentik_stages_invitation.invitationstage
+    id: rallly-invitation-stage
+    identifiers:
+      name: rallly-invitation-gate
+    attrs:
+      continue_flow_without_invitation: false
+
+  - model: authentik_stages_prompt.prompt
+    id: rallly-prompt-username
+    identifiers:
+      name: rallly-invitation-username
+    attrs:
+      field_key: username
+      label: "Nom d'utilisateur"
+      type: username
+      required: true
+      order: 0
+  - model: authentik_stages_prompt.prompt
+    id: rallly-prompt-password
+    identifiers:
+      name: rallly-invitation-password
+    attrs:
+      field_key: password
+      label: Mot de passe
+      type: password
+      required: true
+      order: 1
+  - model: authentik_stages_prompt.prompt
+    id: rallly-prompt-password-repeat
+    identifiers:
+      name: rallly-invitation-password-repeat
+    attrs:
+      field_key: password_repeat
+      label: Mot de passe (confirmation)
+      type: password
+      required: true
+      order: 2
+  - model: authentik_stages_prompt.prompt
+    id: rallly-prompt-name
+    identifiers:
+      name: rallly-invitation-name
+    attrs:
+      field_key: name
+      label: Nom complet
+      type: text
+      required: true
+      order: 0
+  - model: authentik_stages_prompt.prompt
+    id: rallly-prompt-email
+    identifiers:
+      name: rallly-invitation-email
+    attrs:
+      field_key: email
+      label: Email
+      type: email
+      required: true
+      order: 1
+
+  - model: authentik_stages_prompt.promptstage
+    id: rallly-invitation-credentials-stage
+    identifiers:
+      name: rallly-invitation-credentials
+    attrs:
+      fields:
+        - !KeyOf rallly-prompt-username
+        - !KeyOf rallly-prompt-password
+        - !KeyOf rallly-prompt-password-repeat
+  - model: authentik_stages_prompt.promptstage
+    id: rallly-invitation-details-stage
+    identifiers:
+      name: rallly-invitation-details
+    attrs:
+      fields:
+        - !KeyOf rallly-prompt-name
+        - !KeyOf rallly-prompt-email
+
+  # L'externe invité est ajouté automatiquement à rallly-users : il peut
+  # voter dès son inscription, sans action manuelle d'un admin.
+  - model: authentik_stages_user_write.userwritestage
+    id: rallly-invitation-user-write
+    identifiers:
+      name: rallly-invitation-user-write
+    attrs:
+      user_creation_mode: always_create
+      user_type: internal
+      create_users_group: !KeyOf rallly-users-group
+
+  - model: authentik_stages_user_login.userloginstage
+    id: rallly-invitation-user-login
+    identifiers:
+      name: rallly-invitation-user-login
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf rallly-invitation-flow
+      stage: !KeyOf rallly-invitation-stage
+      order: 5
+    attrs:
+      evaluate_on_plan: true
+      re_evaluate_policies: true
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf rallly-invitation-flow
+      stage: !KeyOf rallly-invitation-credentials-stage
+      order: 10
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf rallly-invitation-flow
+      stage: !KeyOf rallly-invitation-details-stage
+      order: 15
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf rallly-invitation-flow
+      stage: !KeyOf rallly-invitation-user-write
+      order: 20
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf rallly-invitation-flow
+      stage: !KeyOf rallly-invitation-user-login
+      order: 100

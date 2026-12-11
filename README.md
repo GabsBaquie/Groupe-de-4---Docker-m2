@@ -35,6 +35,36 @@ Mise en place :
 Si tu avais créé le provider à la main avec le même `client_id`, supprime-le d'abord :
 le blueprint échouerait (erreur loguée par le worker) et ton ancien provider resterait en place.
 
+## Policies par groupe et invitation externe (Authentik)
+
+Le blueprint (`authentik/blueprints/rallly.yaml`) crée en plus deux groupes
+aux droits distincts et un flow d'invitation :
+
+- `rallly-users` — seul groupe autorisé à accéder à l'application `rallly`
+  (policy binding sur l'application).
+- `rallly-externes` — aucun accès : sert de groupe témoin pour démontrer le
+  refus.
+
+**Démo policies :** créer deux utilisateurs dans l'UI Authentik (`Directory >
+Users`), l'un dans `rallly-users`, l'autre dans `rallly-externes` (ou dans
+aucun groupe). Se connecter à Rallly avec chacun : le premier accède à
+l'application, le second est refusé par Authentik avant même d'atteindre
+Rallly.
+
+**Invitation externe :** le blueprint ajoute un flow d'inscription
+`rallly-invitation`, verrouillé par une invitation stage
+(`continue_flow_without_invitation: false`) — sans lien d'invitation valide,
+l'inscription est bloquée. Les invitations elles-mêmes se créent à la main
+(non blueprintables sur cette version d'authentik) :
+
+1. Authentik → `Directory > Invitations` → *New Invitation* → flow
+   `Rallly - invitation externe` → copier le lien généré
+   (`.../if/flow/rallly-invitation/?itoken=...`).
+2. Envoyer ce lien à l'externe (email via Mailpit, ou directement).
+3. L'externe ouvre le lien, choisit nom d'utilisateur / mot de passe,
+   renseigne nom et email : son compte est créé et ajouté automatiquement
+   au groupe `rallly-users` — il peut se connecter à Rallly immédiatement.
+
 ## Déploiement sur une VM
 
 La CI (`.github/workflows/publish.yml`, à chaque push sur `main`) construit et publie
