@@ -64,6 +64,65 @@ Mise à jour : `docker compose pull && docker compose up -d`. Retour en arrière
 (volumes Docker) sont conservées. Mailpit (8025) n'est pas à exposer publiquement.
 En local, `docker compose up -d --build` reconstruit toutes les images depuis le repo.
 
+## Accéder à Rallly déployé sur la VM
+
+La VM est hébergée sur la plateforme **Énov** et n'est joignable que par son VPN
+**NetBird** : connectez-le avant tout.
+
+### Se connecter au VPN (une fois)
+
+1. Créer un compte sur [enov.icu](https://enov.icu) avec son adresse `@ynov.com`, puis
+   le valider avec le code reçu par e-mail.
+2. Ouvrir [le portail NetBird](https://netbird.enov.icu:4443/), cliquer sur
+   **Sign in with Keycloak** et utiliser ce même compte.
+3. Installer le client NetBird proposé pour son système (droits administrateur requis)
+   et lier la machine en suivant les instructions du portail.
+4. Lancer NetBird et activer la connexion. À refaire à chaque fois avant d'accéder à Rallly.
+
+Vérification : `curl -I http://10.2.192.10:3000` doit répondre. Si le VPN est connecté
+mais que rien ne répond, le compte n'a peut-être pas accès au réseau de la VM :
+contacter l'équipe du projet.
+
+Guide détaillé :
+[configuration du VPN NetBird](https://github.com/Enov-Salle-Serveur/Documentation_Public/blob/main/Proc%C3%A9dure/SetupVPN.md).
+
+Le compte Énov (VPN) et le compte Authentik (Rallly) sont **deux comptes distincts**.
+
+### Adresses
+
+| Service | Adresse |
+|---|---|
+| Rallly | http://10.2.192.10:3000 |
+| Authentik (mon compte) | http://10.2.192.10:9000 |
+| Authentik (administration) | http://10.2.192.10:9000/if/admin/ |
+| Mailpit (e-mails envoyés par la stack) | http://10.2.192.10:8025 |
+
+Utilisez l'adresse IP : `rallly.localhost` et `authentik.localhost` désignent votre
+propre machine, pas la VM. La connexion est en HTTP, sans TLS.
+
+### Se connecter et voter
+
+1. Demander un compte à un administrateur Authentik.
+2. Ouvrir http://10.2.192.10:3000, ou le lien d'un sondage.
+3. Cliquer sur le bouton de connexion **Authentik** et saisir ses identifiants.
+
+Voter exige d'être connecté ; le nom et l'e-mail du compte Authentik sont enregistrés
+sur le vote.
+
+### Créer un compte (administrateur)
+
+Dans l'administration Authentik : *Directory* → *Users* → créer l'utilisateur en
+renseignant *Name* et *Email*, puis lui définir un mot de passe. Si aucun
+administrateur n'existe encore, ouvrir
+http://10.2.192.10:9000/if/flow/initial-setup/.
+
+### En cas de problème
+
+- La page ne se charge pas : vérifier que NetBird est connecté.
+- La connexion échoue : sur la VM, dans le dossier de déploiement, consulter
+  `docker compose logs rallly authentik-server` (avec `COMPOSE_FILE` défini comme au
+  déploiement).
+
 ## CI
 
 `.github/workflows/ci.yml` s'exécute sur chaque PR vers `main` et chaque push
