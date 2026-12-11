@@ -6,19 +6,22 @@ entries:
   # Rallly (policy binding dans authentik/blueprints/rallly.yaml) : sans
   # cette appartenance, l'autorisation OIDC des comptes de test échoue.
   #
-  # Ce fichier redéfinit le groupe (même pk fixe que dans rallly.yaml,
-  # voir le commentaire là-bas) au lieu d'y référer par !Find : les deux
-  # blueprints s'appliquent indépendamment, sans ordre garanti. Le pk fixe
-  # (pas seulement name) garantit que les deux fichiers convergent sur la
-  # même ligne même en cas d'import concurrent sur une base fraîche (CI) :
-  # une contrainte UNIQUE sur une vraie clé primaire (jamais NULL) force la
-  # transaction perdante à échouer puis à retomber sur la ligne existante,
-  # contrairement à l'ancienne UNIQUE(name, parent_id) avec parent_id NULL.
+  # Ce fichier redéfinit le groupe (même pk fixe que dans rallly.yaml, voir
+  # le commentaire là-bas) au lieu d'y référer par !Find, pour converger sur
+  # la même ligne même en cas d'import concurrent des deux fichiers sur une
+  # base fraîche (CI) : une contrainte sur une vraie clé primaire (jamais
+  # NULL) empêche un doublon, contrairement à l'ancien UNIQUE(name,
+  # parent_id) avec parent_id NULL.
   - model: authentik_core.group
     id: ci-rallly-users-group
     identifiers:
       pk: dec66e7e-729b-4f38-a318-463a74223f15
       name: rallly-users
+  # Le champ exposé par le serializer de blueprint pour un utilisateur
+  # s'appelle "groups" (il mappe en interne sur la relation ak_groups) :
+  # "ak_groups" ici serait une clé inconnue, silencieusement ignorée, sans
+  # erreur ni lien créé (constaté en CI sur base fraîche : users créés,
+  # aucune ligne dans authentik_core_user_ak_groups).
   - model: authentik_core.user
     identifiers:
       username: alice
@@ -26,7 +29,7 @@ entries:
       name: Alice Test
       email: alice@example.com
       password: alice-ci-password
-      ak_groups:
+      groups:
         - !KeyOf ci-rallly-users-group
   - model: authentik_core.user
     identifiers:
@@ -35,5 +38,5 @@ entries:
       name: Bob Voter
       email: bob@example.com
       password: bob-ci-password
-      ak_groups:
+      groups:
         - !KeyOf ci-rallly-users-group
