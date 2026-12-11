@@ -165,6 +165,28 @@ jobs:
           done
           echo "::error::Authentik did not expose the rallly OIDC discovery in 5 minutes"
           exit 1
+      # The OIDC discovery URL only proves the application/provider exist.
+      # alice/bob still need to land in the exact group row the Rallly
+      # policy binding checks, and that group is created independently by
+      # two different blueprint files: on a fresh database their near-
+      # simultaneous group-creation entries can race. Poll the real
+      # end-state instead of assuming it is ready once discovery responds.
+      - name: Wait for alice/bob to be in the group the policy binding checks
+        run: |
+          query="select count(*) from authentik_core_user u \
+            join authentik_core_user_ak_groups ug on ug.user_id = u.id \
+            join authentik_policies_policybinding pb on pb.group_id = ug.group_id \
+            where u.username in ('alice','bob');"
+          for i in $(seq 1 60); do
+            count=$(docker compose -f docker-compose.yml -f docker-compose.ci.yml exec -T authentik-db \
+              psql -U authentik authentik -tA -c "$query" 2>/dev/null || true)
+            if [ "$(echo "$count" | tr -d ' ')" = "2" ]; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::alice/bob were not both linked to the policy-bound group within 5 minutes (possible duplicate rallly-users group row)"
+          exit 1
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: rallly/package.json

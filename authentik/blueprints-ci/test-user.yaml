@@ -6,15 +6,18 @@ entries:
   # Rallly (policy binding dans authentik/blueprints/rallly.yaml) : sans
   # cette appartenance, l'autorisation OIDC des comptes de test échoue.
   #
-  # Ce fichier redéfinit le groupe (mêmes identifiers que dans rallly.yaml)
-  # au lieu d'y référer par !Find : les deux blueprints s'appliquent
-  # indépendamment, sans ordre garanti, et sur une base fraîche (CI) un
-  # !Find vers un groupe pas encore créé par l'autre fichier échoue
-  # silencieusement (constaté en CI). Mêmes identifiers => fusion
-  # idempotente sur le même groupe, pas de doublon.
+  # Ce fichier redéfinit le groupe (même pk fixe que dans rallly.yaml,
+  # voir le commentaire là-bas) au lieu d'y référer par !Find : les deux
+  # blueprints s'appliquent indépendamment, sans ordre garanti. Le pk fixe
+  # (pas seulement name) garantit que les deux fichiers convergent sur la
+  # même ligne même en cas d'import concurrent sur une base fraîche (CI) :
+  # une contrainte UNIQUE sur une vraie clé primaire (jamais NULL) force la
+  # transaction perdante à échouer puis à retomber sur la ligne existante,
+  # contrairement à l'ancienne UNIQUE(name, parent_id) avec parent_id NULL.
   - model: authentik_core.group
     id: ci-rallly-users-group
     identifiers:
+      pk: dec66e7e-729b-4f38-a318-463a74223f15
       name: rallly-users
   - model: authentik_core.user
     identifiers:

@@ -30,13 +30,27 @@ entries:
 
   # Deux groupes aux droits distincts : rallly-users a accès à l'application,
   # rallly-externes sert de groupe témoin "refusé" pour la démo des policies.
+  #
+  # pk fixe (et non juste name) : ce groupe est aussi recréé par
+  # authentik/blueprints-ci/test-user.yaml, un fichier appliqué indépendamment
+  # (pas d'ordre garanti entre blueprints). Avec seulement name+parent comme
+  # identifiants, deux imports concurrents sur une base fraîche peuvent
+  # chacun insérer leur propre ligne : parent_id est NULL des deux côtés, et
+  # Postgres traite NULL comme distinct de NULL dans une contrainte unique,
+  # donc la UNIQUE(name, parent_id) ne bloque pas le doublon. Un pk explicite
+  # est une vraie clé primaire (jamais NULL) : la deuxième transaction qui
+  # tente de créer la même ligne lève une IntegrityError, que get_or_create
+  # rattrape pour se rabattre sur l'existante - donc une seule ligne, dans
+  # les deux fichiers.
   - model: authentik_core.group
     id: rallly-users-group
     identifiers:
+      pk: dec66e7e-729b-4f38-a318-463a74223f15
       name: rallly-users
   - model: authentik_core.group
     id: rallly-externes-group
     identifiers:
+      pk: 410a9043-1b04-42c7-9cf9-f823ee2fa490
       name: rallly-externes
 
   # Policy binding : seuls les membres de rallly-users passent. Un utilisateur
