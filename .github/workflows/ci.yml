@@ -173,19 +173,28 @@ jobs:
       # end-state instead of assuming it is ready once discovery responds.
       - name: Wait for alice/bob to be in the group the policy binding checks
         run: |
+          psql() { docker compose -f docker-compose.yml -f docker-compose.ci.yml exec -T authentik-db psql -U authentik authentik "$@"; }
           query="select count(*) from authentik_core_user u \
             join authentik_core_user_ak_groups ug on ug.user_id = u.id \
             join authentik_policies_policybinding pb on pb.group_id = ug.group_id \
             where u.username in ('alice','bob');"
-          for i in $(seq 1 60); do
-            count=$(docker compose -f docker-compose.yml -f docker-compose.ci.yml exec -T authentik-db \
-              psql -U authentik authentik -tA -c "$query" 2>/dev/null || true)
+          for i in $(seq 1 12); do
+            count=$(psql -tA -c "$query")
+            echo "try $i: count=$count"
             if [ "$(echo "$count" | tr -d ' ')" = "2" ]; then
               exit 0
             fi
             sleep 5
           done
-          echo "::error::alice/bob were not both linked to the policy-bound group within 5 minutes (possible duplicate rallly-users group row)"
+          echo "::error::alice/bob were not both linked to the policy-bound group within 60s"
+          echo "--- authentik_core_group rows named rallly-users ---"
+          psql -c "select group_uuid, name, parent_id from authentik_core_group where name = 'rallly-users';"
+          echo "--- alice/bob ak_groups memberships ---"
+          psql -c "select u.username, ug.group_id from authentik_core_user u \
+            left join authentik_core_user_ak_groups ug on ug.user_id = u.id \
+            where u.username in ('alice','bob');"
+          echo "--- policy binding on the Rallly application ---"
+          psql -c "select pb.group_id, pb.target_id from authentik_policies_policybinding pb;"
           exit 1
       - uses: pnpm/action-setup@v6
         with:
