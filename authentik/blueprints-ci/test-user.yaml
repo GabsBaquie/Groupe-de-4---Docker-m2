@@ -2,6 +2,9 @@ version: 1
 metadata:
   name: Rallly CI test user
 entries:
+  # rallly-users (créé par authentik/blueprints/rallly.yaml) est le seul
+  # groupe autorisé à accéder à l'application Rallly (policy binding) :
+  # sans cette appartenance, l'autorisation OIDC des comptes de test échoue.
   - model: authentik_core.user
     identifiers:
       username: alice
@@ -9,6 +12,8 @@ entries:
       name: Alice Test
       email: alice@example.com
       password: alice-ci-password
+      ak_groups:
+        - !Find [authentik_core.group, [name, rallly-users]]
   - model: authentik_core.user
     identifiers:
       username: bob
@@ -16,3 +21,5 @@ entries:
       name: Bob Voter
       email: bob@example.com
       password: bob-ci-password
+      ak_groups:
+        - !Find [authentik_core.group, [name, rallly-users]]
